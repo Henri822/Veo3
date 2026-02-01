@@ -7,7 +7,19 @@
 import { GoogleGenAI } from "@google/genai";
 import { cleanBase64 } from "../utils";
 
-const getAI = () => new GoogleGenAI({ apiKey: process.env.API_KEY });
+// Função segura para obter a chave de API, evitando quebra se o process.env estiver instável
+const getApiKey = () => {
+  if (typeof process !== 'undefined' && process.env && process.env.API_KEY) {
+    return process.env.API_KEY;
+  }
+  return "";
+};
+
+const getAI = () => {
+  const apiKey = getApiKey();
+  return new GoogleGenAI({ apiKey });
+};
+
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 const createBlankImage = (width: number, height: number): string => {
@@ -49,9 +61,9 @@ export const generateTextImage = async ({ text, style, typographyPrompt, referen
         mimeType: mimeTypePart.replace('data:', '')
       }
     });
-    parts.push({ text: `Create an image featuring the text "${text}" in exactly this visual style. Style details: ${style}. Typography style: ${typo}. Ensure text is perfectly legible and centered.` });
+    parts.push({ text: `Crie uma imagem contendo o texto "${text}" seguindo exatamente este estilo visual. Detalhes: ${style}. Tipografia: ${typo}. O texto deve estar legível e centralizado.` });
   } else {
-    parts.push({ text: `A cinematic high-resolution masterpiece showing the text "${text}". Visual style: ${style}. Typography: ${typo}. Perfect lighting, 8k, centered composition.` });
+    parts.push({ text: `Uma obra-prima cinematográfica de alta resolução mostrando o texto "${text}". Estilo: ${style}. Tipografia: ${typo}. Iluminação perfeita, 8k, centralizado.` });
   }
 
   const response = await ai.models.generateContent({
@@ -67,7 +79,7 @@ export const generateTextImage = async ({ text, style, typographyPrompt, referen
 
   const imgPart = response.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
   if (!imgPart?.inlineData) {
-    throw new Error("Não foi possível gerar a imagem. Tente um prompt diferente.");
+    throw new Error("Não foi possível gerar a imagem. Verifique sua chave de API ou tente outro texto.");
   }
 
   return {
@@ -84,8 +96,9 @@ export const generateTextVideo = async (
   onProgress?: (msg: string) => void
 ): Promise<string> => {
   const ai = getAI();
+  const apiKey = getApiKey();
   const startImage = createBlankImage(1280, 720);
-  const prompt = `Cinematic reveal: the text "${text}" emerges from darkness with ${style} effects. Smooth motion, professional VFX.`;
+  const prompt = `Revelação cinematográfica: o texto "${text}" emerge da escuridão com efeitos de ${style}. Movimento suave, VFX profissional.`;
 
   onProgress?.("Iniciando motor cinematográfico...");
   
@@ -108,13 +121,12 @@ export const generateTextVideo = async (
   });
 
   const loadingMessages = [
-    "Renderizando rebatimento de luz...",
-    "Simulando física de partículas...",
-    "Ajustando vetores de movimento...",
-    "Compondo camadas...",
-    "Aplicando graduação de cor final...",
-    "Otimizando para reprodução...",
-    "Quase lá, polindo quadros..."
+    "Calculando rebatimento de luz...",
+    "Simulando partículas...",
+    "Processando movimento...",
+    "Compondo camadas visuais...",
+    "Finalizando cores...",
+    "Quase pronto...",
   ];
   let msgIndex = 0;
 
@@ -126,21 +138,22 @@ export const generateTextVideo = async (
     try {
       operation = await ai.operations.getVideosOperation({ operation: operation });
     } catch (e) {
-      console.warn("Erro no polling (tentando novamente):", e);
+      console.warn("Polling retry...");
     }
   }
 
   if (operation.error) {
-    throw new Error(`Erro na geração de vídeo: ${operation.error.message}`);
+    throw new Error(`Erro no servidor de vídeo: ${operation.error.message}`);
   }
 
   const downloadLink = operation.response?.generatedVideos?.[0]?.video?.uri;
   if (!downloadLink) {
-    throw new Error("Falha ao recuperar link do vídeo.");
+    throw new Error("Link de vídeo não encontrado.");
   }
 
-  const response = await fetch(`${downloadLink}&key=${process.env.API_KEY}`);
-  if (!response.ok) throw new Error("Não foi possível baixar o arquivo de vídeo do servidor.");
+  // Busca o vídeo usando a chave de API correta
+  const response = await fetch(`${downloadLink}&key=${apiKey}`);
+  if (!response.ok) throw new Error("Erro ao baixar o arquivo de vídeo.");
   
   const blob = await response.blob();
   return URL.createObjectURL(blob);
